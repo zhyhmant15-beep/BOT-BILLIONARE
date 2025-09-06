@@ -1,0 +1,154 @@
+# Базовые настройки
+app:
+  chain: solana
+  # Интервалы в секундах
+  pump_ws_reconnect_delay: 5
+  dexscreener_poll_interval: 30
+  cex_poll_interval: 300
+  analyzer_interval: 30
+  # Сколько часов держать метрики в памяти для быстрых вычислений (в БД пишется всё)
+  in_memory_hours: 6
+  # Максимальное число одновременно отслеживаемых новых токенов с Pump.fun
+  max_watchlist: 3000
+
+  # --- Тонкие настройки появления данных (новое) ---
+  # Пауза после появления токена перед первой проверкой Dex/RugCheck
+  new_token_initial_delay: 3.0
+  # Сколько раз пробуем собрать цену/ликвидность с разных эндпоинтов Dexscreener
+  dex_summary_retries: 8
+  # Пауза между попытками, сек
+  dex_summary_retry_delay: 2.5
+
+data:
+  db_url: sqlite:///./data.db
+  echo_sql: false
+
+# Глобальные фильтры (применяются перед анализом и записью метрик/событий)
+filters:
+  # Символы квоты, по которым разрешаем пары (пусто — разрешать любые)
+  allowed_quote_symbols: ["SOL", "USDC"]
+  # Минимальная ликвидность пула
+  min_liquidity_usd: 2000
+  # Минимальный FDV (если доступен с Dexscreener)
+  min_fdv_usd: 0
+  # Минимальный объём за 5 минут (для допуска токена к анализу)
+  min_volume_5m_usd: 500
+  # Минимальный возраст пары в минутах (0 — без ограничения)
+  min_pair_age_minutes: 0
+  # Чёрный список символов (точные совпадения, без регистра)
+  exclude_symbols_exact: ["scam", "test", "fake"]
+  # Регэксп, которому должен соответствовать символ (пусто — не проверять)
+  include_symbol_regex: ""
+
+# Чёрные списки
+blacklists:
+  # Mints токенов, которые игнорируем полностью
+  coins: ["11111111111111111111111111111111"]
+  # Адреса создателей/деплойеров токенов, которых игнорируем (из Pump.fun потока)
+  developers: ["CreatorWalletExample111111111111111111111111111"]
+
+# Детектор фейкового объёма
+fake_volume:
+  enabled: true
+  # Грубая эвристика: если объём/|дельта цены| за 5м выше порога — считаем wash-trading
+  max_vol_over_abs_return_ratio_5m: 1000000
+  # Минимальное число сделок за 5м, чтобы правило активировалось (отсечь шум)
+  min_txns_5m: 50
+  # Если фейк-объём детектирован и этот флаг false — токен исключается из анализа/событий
+  allow_suspicious: false
+
+# Внешние проверки (опционально)
+external_checks:
+  pocket_universe:
+    enabled: false
+    # Ожидается endpoint, который на GET принимает ?chain=solana&mint=<MINT>&pair=<PAIR>
+    base_url: https://your-proxy.example.com/pocket-universe/fake-volume
+    api_key: ""
+    timeout_seconds: 8
+
+# Пороговые эвристики детекции
+rules:
+  pump:
+    # рост цены за 5 минут (в долях, 1.0=+100%)
+    min_price_change_5m: 1.0
+    # минимальный объём за 5 минут, USD
+    min_volume_5m_usd: 5000
+  rug:
+    # падение цены за 5 минут меньше -80%
+    max_price_change_5m: -0.8
+    # или ликвидность < порога
+    max_liquidity_usd: 1000
+    # и дисбаланс сделок (покупок 0 в последние N минут)
+    buys_zero_minutes: 10
+  tier1:
+    # токен попадает в топ-N по объёму за 5 минут среди всех наблюдаемых
+    top_n_by_5m_volume: 20
+    # минимальный объём 5m для кандидатов
+    min_volume_5m_usd: 10000
+  cex:
+    # точность сопоставления: symbol и/или упоминание адреса контракта
+    match_by_symbol: true
+    symbols_case_sensitive: false
+
+# Источники анонсов CEX
+cex_sources:
+  binance:
+    enabled: false
+    url: https://www.binance.com/en/support/announcement/list/48
+    keywords: ["Will List", "lists", "Listing", "New Listing"]
+
+  okx:
+    enabled: true
+    url: https://www.okx.com/en-us/help/section/announcements-new-listings
+    keywords: ["list", "listing"]
+
+  mexc:
+    enabled: true
+    url: https://www.mexc.com/newlisting
+    keywords: ["lists", "Listing"]
+
+# RugCheck.xyz интеграция
+rugcheck:
+  enabled: true
+  require_good: true           # взаимодействуем только с контрактами со статусом 'Good'
+  blacklist_on_bundled: true   # при bundled — чёрный список монеты и разработчика
+  base_url: https://api.rugcheck.xyz/v1
+  jwt_token: "4H2YE75jg1bAkfzZEy8HD2pZdQM3fJ1YRuTkqLKNp2JFc75sAdRQP3sXivp7Q4TCoLm3uT49b2fZxMRAhdoBxu34"
+  timeout_seconds: 10
+
+  # --- Тонкая настройка повторной перепроверки (новое) ---
+  # Через сколько секунд после первого сообщения повторно спросить RugCheck и,
+  # если статус ухудшился/появился bundled — прислать follow-up
+  recheck_after_seconds: 60
+
+# Telegram уведомления и BonkBot-трейдинг
+telegram:
+  bot_token: "7130520650:AAEzlnPNLm0269r_fbFOVLsBw42sBMAZMGY"
+  chat_id: "484297170"
+
+bonkbot:
+  enabled: false
+  api_id: 25342776
+  api_hash: "09c2756ec5fc6196e73b920e20913114"
+  session_file: "./bonk.session"
+  bot_username: "bonkbot"
+  default_buy_sol: 0.05
+  slippage_percent: 10
+  dry_run: true
+
+trade:
+  enabled: false
+  on_events:
+    buy: ["tier1"]
+    sell: ["rug"]
+  buy_amount_sol: 0.05
+  sell_percent: 100
+  slippage_percent: 10
+
+notifications:
+  rejections: true
+  watchlist_accepts: true
+  alerts:
+    pump: true
+    rug: true
+    tier1: true
